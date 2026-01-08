@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Alice Müller</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #081208;
+  font-family: system-ui, sans-serif;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+}
+</style>
+</head>
+
+<body class="text-emerald-100">
+
+<div style="
+  position: fixed;
+  top: 24px;
+  left: 24px;
+  z-index: 10;
+  background: rgba(0,0,0,0.65);
+  backdrop-filter: blur(6px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: #a7f3d0;
+  font-family: system-ui, sans-serif;
+">
+  <div style="font-size: 1.9rem; font-weight: 600;">
+    Alice Müller
+  </div>
+  <div style="font-size: 1rem; opacity: 0.8;">
+    I despise writing Rust
+  </div>
+  <div style="font-size: 1.1rem; opacity: 0.8;">
+        w,a,s,d -> move
+        q,e -> fly
+  </div>
+</div>
+
+<script>
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x081208, 20, 180);
+
+const camera = new THREE.PerspectiveCamera(
+  60,
+  innerWidth / innerHeight,
+  0.1,
+  500
+);
+
+let cameraMode = 1;
+camera.position.set(0, 3, 10);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x081208);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x1f3d1f, 1.2));
+const moon = new THREE.DirectionalLight(0xa7f3d0, 1);
+moon.position.set(50, 100, 50);
+scene.add(moon);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshStandardMaterial({ color: 0x0c1f0c, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const trees = [];
+
+function makeTree(x, z) {
+  const h = 3 + Math.random() * 4;
+  const r = 1.5 + Math.random() * 1.5;
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.4, h),
+    new THREE.MeshStandardMaterial({ color: 0x4b2e1e })
+  );
+  trunk.position.y = h / 2;
+
+  const leaves = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 10, 10),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setHSL(0.33, 0.6, 0.25 + Math.random() * 0.2)
+    })
+  );
+  leaves.position.y = h;
+
+  const g = new THREE.Group();
+  g.add(trunk, leaves);
+  g.position.set(x, 0, z);
+
+  scene.add(g);
+  trees.push(g);
+}
+
+for (let i = 0; i < 160; i++) {
+  makeTree(
+    (Math.random() - 0.5) * 350,
+    (Math.random() - 0.5) * 350
+  );
+}
+
+
+
+const fireflyGeo = new THREE.BufferGeometry();
+const count = 200;
+const positions = new Float32Array(count * 3);
+
+for (let i = 0; i < count; i++) {
+  positions[i * 3]     = (Math.random() - 0.5) * 200;
+  positions[i * 3 + 1] = Math.random() * 8 + 1;
+  positions[i * 3 + 2] = (Math.random() - 0.5) * 200;
+}
+fireflyGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+const fireflies = new THREE.Points(
+  fireflyGeo,
+  new THREE.PointsMaterial({
+    color: 0xa7f3d0,
+    size: 0.2,
+    transparent: true
+  })
+);
+scene.add(fireflies);
+
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === '1') cameraMode = 1;
+  if (e.key === '2') cameraMode = 2;
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function updateCamera() {
+  const speed = cameraMode === 1 ? 0.4 : 0.8;
+
+  if (keys.w || keys.k) camera.position.z -= speed;
+  if (keys.s || keys.j) camera.position.z += speed;
+  if (keys.a || keys.h) camera.position.x -= speed;
+  if (keys.d || keys.l) camera.position.x += speed;
+  if (keys.q) camera.position.y -= speed;
+  if (keys.e) camera.position.y += speed;
+
+  if (cameraMode === 1) {
+    camera.position.y = Math.max(2, camera.position.y);
+    camera.lookAt(
+      camera.position.x,
+      camera.position.y,
+      camera.position.z - 1
+    );
+  } else {
+    camera.position.y = Math.max(20, camera.position.y);
+    camera.lookAt(camera.position.x, 0, camera.position.z);
+  }
+}
+
+let audioCtx, windNode;
+
+function startAudio() {
+  audioCtx = new AudioContext();
+  const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  windNode = audioCtx.createBufferSource();
+  windNode.buffer = buffer;
+  windNode.loop = true;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 600;
+
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.15;
+
+  windNode.connect(filter).connect(gain).connect(audioCtx.destination);
+  windNode.start();
+}
+
+addEventListener('click', () => {
+  if (!audioCtx) startAudio();
+}, { once: true });
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const t = Date.now() * 0.001;
+  trees.forEach((tr, i) => tr.rotation.z = Math.sin(t + i) * 0.02);
+  fireflies.rotation.y += 0.0008;
+
+  updateCamera();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+
+</body>
+</html>
